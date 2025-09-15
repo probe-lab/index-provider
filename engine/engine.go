@@ -244,16 +244,13 @@ func (e *Engine) createSenders(announceURLs []*url.URL, pubsubOK bool, extraGoss
 }
 
 // announce uses the engines senders to send advertisement announcement messages.
-func (e *Engine) announce(ctx context.Context, c cid.Cid) {
+func (e *Engine) announce(ctx context.Context, c cid.Cid) error {
 	// If announcements disabled.
 	if e.pubKind == NoPublisher {
-		return
+		return nil
 	}
 
-	err := announce.Send(ctx, c, e.pubHttpAnnounceAddrs, e.senders...)
-	if err != nil {
-		log.Errorw("Failed to announce advertisement", "err", err)
-	}
+	return announce.Send(ctx, c, e.pubHttpAnnounceAddrs, e.senders...)
 }
 
 // PublishLocal stores the advertisement in the local link system and marks it
@@ -304,13 +301,14 @@ func (e *Engine) Publish(ctx context.Context, adv schema.Advertisement) (cid.Cid
 	}
 
 	// Only announce the advertisement CID if publisher is configured.
-	if e.publisher != nil {
-		log.Infow(e.announceMsg, "adCid", c)
-		e.publisher.SetRoot(c)
-		e.announce(ctx, c)
+	if e.publisher == nil {
+		return c, nil
 	}
 
-	return c, nil
+	log.Infow(e.announceMsg, "adCid", c)
+	e.publisher.SetRoot(c)
+
+	return c, e.announce(ctx, c)
 }
 
 func (e *Engine) latestAdToPublish(ctx context.Context) (cid.Cid, error) {
@@ -343,9 +341,8 @@ func (e *Engine) PublishLatest(ctx context.Context) (cid.Cid, error) {
 	log.Infow("Publishing latest advertisement", "cid", adCid)
 
 	e.publisher.SetRoot(adCid)
-	e.announce(ctx, adCid)
 
-	return adCid, nil
+	return adCid, e.announce(ctx, adCid)
 }
 
 // PublishLatestHTTP publishes the latest existing advertisement and sends
